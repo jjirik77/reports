@@ -12,8 +12,9 @@
    ===================================================================== */
 
 /* ---------- 1. Tokens -------------------------------------------------
-   Light is the base. Both dark scopes redefine tokens only, never
-   components, so an un-stamped document still resolves as a full set.  */
+   One light palette, deliberately. A research instrument is filled in once
+   and printed; a second theme only adds a way for two respondents' PDFs to
+   disagree.  */
 :root {
   color-scheme: light;
   --paper:       #F6F8F9;
@@ -46,43 +47,6 @@
   --rad:   10px;
   --rad-s: 6px;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --paper: #12171A; --raised: #1B2226; --sunk: #0D1214;
-    --ink: #E9EDEC; --ink-2: #B6C0C1; --ink-3: #909C9F;
-    --rule: #2C363A; --rule-soft: #232B2E;
-    --accent: #5AA8C2; --accent-2: #8CC7DA; --accent-tint: #14303A; --on-accent: #08171C;
-    --r1: #8FC0CE; --r1-on: #0B1214;
-    --r2: #4E97AE; --r2-on: #0B1214;
-    --r3: #2A7288; --r3-on: #FFFFFF;
-    --r0-bd: #465055;
-    --warn: #E0AE52; --warn-tint: #2E2611; --warn-bd: #5A491D;
-    --crit: #EC8E86; --crit-tint: #331916; --crit-bd: #6B322C;
-    --focus: #7FC4DC;
-    --sh-1: 0 1px 2px rgba(0,0,0,.5);
-    --sh-2: 0 1px 2px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.35);
-    --sh-3: 0 1px 3px rgba(0,0,0,.45), 0 8px 24px rgba(0,0,0,.4);
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --paper: #12171A; --raised: #1B2226; --sunk: #0D1214;
-  --ink: #E9EDEC; --ink-2: #B6C0C1; --ink-3: #909C9F;
-  --rule: #2C363A; --rule-soft: #232B2E;
-  --accent: #5AA8C2; --accent-2: #8CC7DA; --accent-tint: #14303A; --on-accent: #08171C;
-  --r1: #8FC0CE; --r1-on: #0B1214;
-  --r2: #4E97AE; --r2-on: #0B1214;
-  --r3: #2A7288; --r3-on: #FFFFFF;
-  --r0-bd: #465055;
-  --warn: #E0AE52; --warn-tint: #2E2611; --warn-bd: #5A491D;
-  --crit: #EC8E86; --crit-tint: #331916; --crit-bd: #6B322C;
-  --focus: #7FC4DC;
-  --sh-1: 0 1px 2px rgba(0,0,0,.5);
-  --sh-2: 0 1px 2px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.35);
-  --sh-3: 0 1px 3px rgba(0,0,0,.45), 0 8px 24px rgba(0,0,0,.4);
-}
-
 /* ---------- 2. Base & type ---------- */
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -479,9 +443,10 @@ table.rt td.code { font-family: "IBM Plex Mono", monospace; font-size: 11.5px; c
     </div>
 
     <div class="railfoot">
-      <button class="btn sm" id="btnExample">Load example response</button>
+      <button class="btn sm primary" id="btnSaveFile">Save assessment to file</button>
+      <button class="btn sm" id="btnOpenFile">Open saved assessment…</button>
+      <input type="file" id="fileOpen" accept=".json,application/json" hidden>
       <button class="btn sm" id="btnReset">Clear all answers</button>
-      <button class="btn sm" id="btnTheme">Switch theme</button>
     </div>
   </aside>
 
@@ -489,7 +454,7 @@ table.rt td.code { font-family: "IBM Plex Mono", monospace; font-size: 11.5px; c
     <div class="topbar noprint">
       <span class="label" id="crumb">Step 1 of 6</span>
       <span class="grow"></span>
-      <span class="chip mono" id="savechip">Saved locally</span>
+      <span class="chip mono" id="savechip" title="This page keeps nothing between visits. Use &quot;Save assessment to file&quot; in the left sidebar to write your answers to disk, and &quot;Open saved assessment&quot; to pick them up again.">Not saved yet</span>
       <button class="btn sm" id="btnBack">Back</button>
       <button class="btn sm primary" id="btnNext">Continue</button>
     </div>
@@ -554,8 +519,10 @@ var GROUPS = [
 ];
 
 /* ---------- state ---------- */
-var LS_KEY = "nice-applicability-v2.2.0";
-var state, step = 0, demo = false;
+var state, step = 0;
+/* The assessment file is the only record. Nothing is written to the browser, so
+   the respondent is told plainly whether their work is on disk yet. */
+var dirty = false, savedAt = null;
 
 function blankState() {
   return {
@@ -575,22 +542,66 @@ function todayISO() {
   return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
 }
 
-function load() {
-  try {
-    var raw = localStorage.getItem(LS_KEY);
-    if (raw) { var o = JSON.parse(raw); if (o && o.v === 1) return o; }
-  } catch (e) { /* private mode, file:// restrictions — fall through */ }
-  return blankState();
+/* ---------- save state ---------- */
+function hhmm() {
+  var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+  return p(d.getHours()) + ":" + p(d.getMinutes());
 }
-var saveTimer = null;
-function save() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(function () {
-    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); flashSaved("Saved locally"); }
-    catch (e) { flashSaved("Not saved — export to keep"); }
-  }, 250);
+function statusText() {
+  if (dirty) return savedAt ? "Unsaved changes since " + savedAt : "Not saved yet";
+  return savedAt ? "Saved to file " + savedAt : "Not saved yet";
 }
-function flashSaved(msg) { var c = document.getElementById("savechip"); if (c) c.textContent = msg; }
+/* Called by every field on every change — the name is kept so each caller reads
+   as "record this", and the chip is the single place that says where it went. */
+function save() { dirty = true; refreshChip(); }
+function markSaved() { dirty = false; savedAt = hhmm(); refreshChip(); }
+function refreshChip() {
+  var c = document.getElementById("savechip");
+  if (!c) return;
+  c.textContent = statusText();
+  c.className = "chip mono" + (dirty ? " warn" : savedAt ? " accent" : "");
+}
+/* A temporary message (an export result), then back to the real save state. */
+function flashSaved(msg) {
+  var c = document.getElementById("savechip");
+  if (!c) return;
+  c.textContent = msg;
+  c.className = "chip mono";
+  clearTimeout(flashSaved.t);
+  flashSaved.t = setTimeout(refreshChip, 4000);
+}
+
+/* Any state arriving from a file is reconciled against blankState and
+   against the loaded framework, so a partial, older, or hand-edited file cannot
+   reach render() with a missing branch or a work role this version dropped. */
+function normalizeState(o) {
+  var s = blankState();
+  if (!o || typeof o !== "object") return s;
+  s.started = o.started || s.started;
+  s.framework = typeof o.framework === "string" ? o.framework : s.framework;
+  if (o.org && typeof o.org === "object") {
+    Object.keys(s.org).forEach(function (k) { if (typeof o.org[k] === "string") s.org[k] = o.org[k]; });
+  }
+  if (o.fb && typeof o.fb === "object") {
+    Object.keys(s.fb).forEach(function (k) { if (typeof o.fb[k] === "string") s.fb[k] = o.fb[k]; });
+  }
+  s.cats = Array.isArray(o.cats) ? o.cats.filter(function (c) { return CAT[c]; }) : [];
+  ["roles", "comps", "items", "bulk"].forEach(function (k) {
+    var src = o[k];
+    if (!src || typeof src !== "object" || Array.isArray(src)) return;
+    Object.keys(src).forEach(function (rid) { if (ROLE[rid] && src[rid] && typeof src[rid] === "object") s[k][rid] = src[rid]; });
+  });
+  Object.keys(s.roles).forEach(function (rid) {
+    var d = s.roles[rid];
+    s.roles[rid] = { horizon: d.horizon || "", difficulty: d.difficulty == null ? "" : d.difficulty,
+                     openings: d.openings == null ? "" : String(d.openings) };
+    if (!s.comps[rid]) s.comps[rid] = {};
+    if (!s.items[rid]) s.items[rid] = {};
+    var b = s.bulk[rid] || {};
+    s.bulk[rid] = { T: b.T == null ? null : b.T, K: b.K == null ? null : b.K, S: b.S == null ? null : b.S };
+  });
+  return s;
+}
 
 /* ---------- indexes ---------- */
 var ROLE = {}, CAT = {}, COMP = {};
@@ -1043,6 +1054,7 @@ function stepReport() {
 
   var bar = el('<div style="display:flex;gap:9px;flex-wrap:wrap;margin-bottom:22px" class="noprint"></div>');
   [["Print / save as PDF", function () { window.print(); }, true],
+   ["Save assessment to file", saveSessionFile],
    ["Export JSON", exportJSON],
    ["Export ratings CSV", exportCSV],
    ["Export crosswalk CSV", exportCrosswalk]].forEach(function (b) {
@@ -1344,16 +1356,13 @@ function hostDownloads() {
     : Promise.resolve(null);
   return dlPromise;
 }
-function exportStatus(msg) {
-  flashSaved(msg);
-  clearTimeout(exportStatus.t);
-  exportStatus.t = setTimeout(function () { flashSaved("Saved locally"); }, 4000);
-}
-function download(name, mime, text) {
+function exportStatus(msg) { flashSaved(msg); }
+function download(name, mime, text, onSaved) {
+  function done(n) { exportStatus("Exported " + n); if (onSaved) onSaved(); }
   hostDownloads().then(function (dl) {
     if (dl) {
       dl.save({ filename: name, data: text }).then(function () {
-        exportStatus("Exported " + name);
+        done(name);
       }, function (err) {
         var code = err && err.code;
         if (code === "declined") { exportStatus("Export cancelled"); return; }
@@ -1366,7 +1375,7 @@ function download(name, mime, text) {
     var url = URL.createObjectURL(blob), a = document.createElement("a");
     a.href = url; a.download = name; document.body.appendChild(a); a.click();
     setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 400);
-    exportStatus("Exported " + name);
+    done(name);
   });
 }
 function csvCell(v) {
@@ -1467,42 +1476,97 @@ function exportJSON() {
 }
 
 /* =====================================================================
-   EXAMPLE RESPONSE  (clearly labelled; never mixed into a real one)
+   SESSION FILE — the portable record of an in-progress assessment.
+   Save writes the raw answer state; Open reads it back and resumes on the
+   step the respondent left off. This file is the whole record — the page keeps
+   nothing between visits — so a partner can stop, finish on another machine, or
+   hand a part-finished response back for review.
    ===================================================================== */
-function loadExample() {
-  var s = blankState();
-  s.org = { name: "Example — Meridian Managed Security (illustrative)", sector: "Managed service / MSSP",
-    size: "250–999 employees", location: "Chicago, IL", contact: "Example respondent",
-    title: "Director of Security Operations", email: "", date: todayISO() };
-  s.cats = ["PD", "IO"];
-  /* [roleId, horizon, difficulty, openings, task pattern, K bulk, S bulk, competency pattern]
-     Patterns differ per role so the example reads like a real, uneven response —
-     an MSSP recognises its own incident-response work far better than its sysadmin work. */
-  var picks = [
-    ["PD-WRL-003", "now",   4, "3", [3, 3, 3, 2, 3, 2, 3, 3], 3, 3, [1, 3, 1, 2, 1, 2, 3, 1, 2, 0, 1]],
-    ["PD-WRL-001", "now",   3, "5", [3, 2, 3, 3, 2, 2, 3, 1], 2, 3, [2, 3, 1, 3, 1, 2, 2, 1, 2, 1, 1]],
-    ["PD-WRL-007", "12mo",  3, "2", [2, 3, 2, 2, 3, 1, 2, 2], 2, 2, [2, 2, 2, 3, 0, 2, 1, 2, 3, 1, 2]],
-    ["IO-WRL-004", "12mo",  2, "2", [2, 1, 2, 2, 1, 3, 1, 2], 2, 1, [3, 1, 2, 2, 3, 2, 1, 1, 2, 2, 1]],
-    ["IO-WRL-005", "24mo",  2, "1", [1, 2, 1, 1, 2, 0, 1, 2], 1, 1, [3, 0, 2, 2, 1, 1, 1, 2, 3, 1, 1]]
-  ];
-  picks.forEach(function (p) {
-    var rid = p[0], r = ROLE[rid];
-    s.roles[rid] = { horizon: p[1], difficulty: p[2], openings: p[3] };
-    s.comps[rid] = {}; s.items[rid] = {}; s.bulk[rid] = { T: null, K: null, S: null };
-    /* tasks rated individually; knowledge and skills given a bulk baseline */
-    r.T.forEach(function (id, i) { s.items[rid][id] = p[4][i % p[4].length]; });
-    s.bulk[rid].K = p[5]; s.bulk[rid].S = p[6];
-    /* a few knowledge statements overridden away from the baseline, as a real respondent would */
-    r.K.forEach(function (id, i) { if (i % 7 === 0) s.items[rid][id] = Math.max(0, p[5] - 1); });
-    r.S.forEach(function (id, i) { if (i % 6 === 0) s.items[rid][id] = Math.min(3, p[6] + 1); });
-    NICE.comps.forEach(function (c, i) { s.comps[rid][c.id] = p[7][i % p[7].length]; });
+var SESSION_KIND = "nice-applicability-session";
+
+function saveSessionFile() {
+  download("nice-applicability_" + slug() + "_assessment.json", "application/json", JSON.stringify({
+    instrument: "NICE Applicability Workbench",
+    kind: SESSION_KIND,
+    sessionSchema: 1,
+    framework: { name: NICE.source, version: NICE.version, released: NICE.released },
+    saved: new Date().toISOString(),
+    note: "In-progress assessment. Reopen with “Open saved assessment” in the workbench sidebar.",
+    step: step,
+    state: state
+  }, null, 2), markSaved);
+}
+
+/* Accepts three shapes: the session file above, the report step's analysis
+   export (which carries enough to rebuild), and a bare state object. */
+function stateFromFile(o) {
+  if (!o || typeof o !== "object") return null;
+  var fv = (o.framework && o.framework.version) || null;
+  if (o.kind === SESSION_KIND && o.state && o.state.v === 1) {
+    return { state: normalizeState(o.state), frameworkVersion: fv,
+             step: typeof o.step === "number" ? o.step : 0 };
+  }
+  if (o.instrument === "NICE Applicability Workbench" && o.schema === 1 && Array.isArray(o.roles)) {
+    return { state: stateFromAnalysisExport(o), frameworkVersion: fv, step: STEPS.length - 1 };
+  }
+  if (o.v === 1 && o.org && o.roles && !Array.isArray(o.roles)) {
+    return { state: normalizeState(o), frameworkVersion: null, step: 0 };
+  }
+  return null;
+}
+
+function stateFromAnalysisExport(o) {
+  var raw = blankState();
+  raw.org = o.organization || raw.org;
+  raw.fb = o.feedback || raw.fb;
+  raw.cats = (o.scope && Array.isArray(o.scope.categories)) ? o.scope.categories : [];
+  o.roles.forEach(function (r) {
+    if (!r || !ROLE[r.id]) return;
+    raw.roles[r.id] = { horizon: r.hiringHorizon || "", openings: r.openPositions || "",
+                        difficulty: r.difficultyToFill == null ? "" : r.difficultyToFill };
+    raw.comps[r.id] = r.competencyRelevance || {};
+    raw.items[r.id] = r.itemRatings || {};
+    raw.bulk[r.id]  = r.bulkRatings || { T: null, K: null, S: null };
   });
-  s.fb.mismatch = "Our tier-1 SOC analyst sits across Defensive Cybersecurity and Incident Response. " +
-    "Neither role alone describes the job we post, so we end up writing our own description and citing NICE only loosely.";
-  s.fb.missing = "Cloud detection engineering and AI/LLM abuse monitoring. Both are billable work for us today " +
-    "and neither appears as a work role.";
-  s.fb.use = "Job descriptions and internal career ladders. We would not use it for vendor requirements.";
-  state = s; demo = true; save();
+  /* scope.categories is absent from a hand-trimmed export; infer it from the roles */
+  if (!raw.cats.length) {
+    Object.keys(raw.roles).forEach(function (rid) {
+      if (raw.cats.indexOf(ROLE[rid].c) < 0) raw.cats.push(ROLE[rid].c);
+    });
+  }
+  return normalizeState(raw);
+}
+
+function openSessionFile(file) {
+  if (!file) return;
+  var fr = new FileReader();
+  fr.onerror = function () { alert("That file could not be read."); };
+  fr.onload = function () {
+    var obj;
+    try { obj = JSON.parse(String(fr.result)); }
+    catch (e) { alert("That file is not valid JSON.\n\nChoose a file this workbench wrote — its name ends in _assessment.json."); return; }
+    var got = stateFromFile(obj);
+    if (!got) {
+      alert("That JSON file was not written by this workbench.\n\nOpen either:\n" +
+            "  • …_assessment.json  — from “Save assessment to file”\n" +
+            "  • …​json  — from “Export JSON” on the report step");
+      return;
+    }
+    var n = Object.keys(got.state.roles).length;
+    if (!confirm("Open " + file.name + "?\n\n" +
+                 (got.state.org.name || "Unnamed organization") + " — " + n + " work role" + (n === 1 ? "" : "s") +
+                 (dirty ? "\n\nThe answers currently on screen have NOT been saved to a file and will be lost." : "\n\nThis replaces the answers currently on screen.")
+                )) return;
+    state = got.state;
+    step = Math.max(0, Math.min(STEPS.length - 1, got.step));
+    dirty = false; savedAt = hhmm(); render();
+    exportStatus("Opened " + file.name);
+    if (got.frameworkVersion && got.frameworkVersion !== NICE.version) {
+      alert("That file was saved against NICE v" + got.frameworkVersion + "; this workbench carries v" + NICE.version +
+            ".\n\nRatings for statements that changed between the two versions may not line up — review your scope before exporting.");
+    }
+  };
+  fr.readAsText(file);
 }
 
 /* =====================================================================
@@ -1510,22 +1574,28 @@ function loadExample() {
    ===================================================================== */
 document.getElementById("btnNext").onclick = function () { go(step + 1); };
 document.getElementById("btnBack").onclick = function () { go(step - 1); };
-document.getElementById("btnExample").onclick = function () {
-  if (!confirm("Replace the current answers with an illustrative example response?")) return;
-  loadExample(); step = 5; render();
-};
+document.getElementById("btnSaveFile").onclick = saveSessionFile;
+var fileOpen = document.getElementById("fileOpen");
+document.getElementById("btnOpenFile").onclick = function () { fileOpen.value = ""; fileOpen.click(); };
+fileOpen.onchange = function () { openSessionFile(fileOpen.files && fileOpen.files[0]); };
 document.getElementById("btnReset").onclick = function () {
-  if (!confirm("Clear every answer and start a blank response? This cannot be undone.")) return;
-  state = blankState(); demo = false; step = 0; save(); render();
-};
-document.getElementById("btnTheme").onclick = function () {
-  var r = document.documentElement;
-  var cur = r.getAttribute("data-theme");
-  var systemDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-  r.setAttribute("data-theme", cur === "dark" ? "light" : cur === "light" ? "dark" : (systemDark ? "light" : "dark"));
+  if (!confirm("Clear every answer and start a blank response?" +
+               (dirty ? " The answers on screen have NOT been saved to a file." : "") +
+               " This cannot be undone.")) return;
+  state = blankState(); step = 0; dirty = false; savedAt = null; render();
 };
 document.getElementById("verpill").textContent = "NICE v" + NICE.version;
 
-state = load();
+/* Nothing is kept between visits, so an accidental close must not silently
+   discard an hour of rating. The browser's own dialog is the only reliable
+   guard here — it fires for close, reload, and back alike. */
+window.addEventListener("beforeunload", function (e) {
+  if (!dirty) return;
+  e.preventDefault(); e.returnValue = "";
+  return "";
+});
+
+state = blankState();
 render();
+refreshChip();
 </script>
