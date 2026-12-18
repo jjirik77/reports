@@ -8,7 +8,7 @@ Interactive dashboards for EPNC, RAMPS and AI-for-educators workshops, plus the 
 |---|---|
 | Audience | Faculty & partners |
 | Format | Dashboards |
-| Pages | 8 |
+| Pages | 7 |
 | Last updated | September 2026 |
 
 ## Pages
@@ -20,7 +20,6 @@ Interactive dashboards for EPNC, RAMPS and AI-for-educators workshops, plus the 
 - [Cyber Illinois: RAMPS dashboard](https://jjirik77.github.io/reports/ramps.html)
 - [Cybersecurity education innovation](https://jjirik77.github.io/reports/ed_innovation.html)
 - [NICE applicability workbench](https://jjirik77.github.io/reports/nice_applicability.html)
-- [AI in academia pre-workshop survey](https://jjirik77.github.io/reports/pre_survey.html)
 
 ## How to use
 
