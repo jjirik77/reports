@@ -1,1105 +1,222 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cyber Illinois: RAMPS Dashboard</title>
-
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-
-    <!-- D3.js -->
-    <script src="https://d3js.org/d3.v7.min.js"></script>
-
-    <!-- Google Font: Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-    <!-- Custom Styles -->
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #f8fafc; /* bg-slate-50 */
-        }
-
-        /* Hide content sections by default */
-        main section:not(.active) {
-            display: none;
-        }
-
-        /* Card hover effect */
-        .card-hover {
-            transition: all 0.3s ease-in-out;
-        }
-        .card-hover:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-        }
-
-        /* Fade-in animation classes */
-        .fade-in {
-            opacity: 0;
-            transform: translateY(20px);
-            transition: opacity 0.6s ease-out, transform 0.6s ease-out;
-        }
-        .fade-in.is-visible {
-            opacity: 1;
-            transform: translateY(0);
-        }
-        .fade-in-delay-1 { transition-delay: 0.1s; }
-        .fade-in-delay-2 { transition-delay: 0.2s; }
-        .fade-in-delay-3 { transition-delay: 0.3s; }
-        .fade-in-delay-4 { transition-delay: 0.4s; }
-        .fade-in-delay-5 { transition-delay: 0.5s; }
-
-        /* Tooltip (for new bar chart) */
-        #chart-tooltip {
-            position: absolute;
-            opacity: 0;
-            background-color: #111827; /* bg-gray-900 */
-            color: white;
-            padding: 8px 12px;
-            border-radius: 6px;
-            font-size: 0.875rem;
-            pointer-events: none;
-            transition: opacity 0.2s;
-            white-space: nowrap;
-        }
-
-        /* D3 Chart Text */
-        .d3-chart text {
-            font-family: 'Inter', sans-serif;
-            font-size: 12px;
-            fill: #4b5563; /* text-gray-600 */
-        }
-        .d3-chart .domain {
-            stroke: #d1d5db; /* border-gray-300 */
-        }
-        .d3-chart .tick line {
-            stroke: #e5e7eb; /* border-gray-200 */
-        }
-
-        /* Growth Bar Animation */
-        .growth-bar-fill {
-            transform: scaleX(0);
-            transform-origin: left;
-            transition: transform 1.5s cubic-bezier(0.25, 1, 0.5, 1);
-        }
-
-        /* Custom list styles for report content */
-        .content-card ul {
-            list-style-type: disc;
-            padding-left: 1.5rem;
-            margin-top: 1rem;
-            margin-bottom: 1rem;
-            line-height: 1.75;
-        }
-        .content-card li {
-            margin-bottom: 0.5rem;
-        }
-        .content-card h3 {
-            font-size: 1.25rem; /* text-xl */
-            font-weight: 700; /* font-bold */
-            margin-top: 1.5rem; /* mt-6 */
-            margin-bottom: 0.5rem; /* mb-2 */
-            color: #1e3a8a; /* text-blue-900 */
-        }
-        .content-card h4 {
-            font-size: 1.125rem; /* text-lg */
-            font-weight: 600; /* font-semibold */
-            margin-top: 1rem; /* mt-4 */
-            margin-bottom: 0.5rem; /* mb-2 */
-            color: #1e40af; /* text-blue-800 */
-        }
-
-        /* Print-specific styles */
-        @media print {
-            /* Reset layout constraints */
-            html, body {
-                display: block !important;
-                height: auto !important;
-                overflow: visible !important;
-                background-color: #ffffff !important;
-                position: static !important;
-            }
-            
-            body,
-            body > div.flex { /* Target the main flex container */
-                display: block !important;
-                min-height: auto !important;
-                height: auto !important;
-                overflow: visible !important;
-                position: static !important;
-            }
-
-            body {
-                font-family: 'Times New Roman', serif; /* Classic report font */
-                -webkit-print-color-adjust: exact; /* Ensures colors print */
-                print-color-adjust: exact;
-            }
-
-            /* Hide all interactive elements, nav, and modals */
-            nav, #modal-backdrop, #chart-tooltip, .kpi-card, .d3-chart, 
-            #growth-chart-container, #report-controls {
-                display: none !important;
-            }
-
-            main {
-                display: block !important; /* Force block layout */
-                flex: none !important; /* Disable flex */
-                overflow: visible !important; /* Show all content */
-                height: auto !important; /* Reset height */
-                min-height: auto !important; /* Reset height */
-                margin-left: 0 !important;
-                width: 100% !important;
-                position: static !important;
-            }
-
-            main > div {
-                display: block !important; /* Disable flex */
-                padding: 1in !important; /* Standard 1-inch margins */
-                margin: 0 !important;
-                position: static !important;
-            }
-
-            header {
-                text-align: center; /* Center the main title */
-                margin-bottom: 2rem !important;
-            }
-
-            header h1 {
-                font-size: 24pt !important;
-                color: #000000 !important;
-            }
-            header p {
-                font-size: 16pt !important;
-                color: #000000 !important;
-            }
-
-            /* Show all sections and stack them */
-            main section,
-            main section:not(.active) { /* <-- This selector is now more specific */
-                display: block !important;
-                page-break-before: always; /* Each section on a new page */
-                box-shadow: none !important;
-                border: none !important;
-                background-color: #ffffff !important;
-                padding: 0 !important;
-                margin-top: 0 !important; /* <-- Prevents blank pages */
-            }
-
-            main section:first-of-type {
-                page-break-before: auto; /* Don't break before the first one */
-                margin-top: 0;
-            }
-
-            /* --- THIS IS THE FIX --- */
-            /* Force all fade-in content to be visible */
-            .fade-in {
-                opacity: 1 !important;
-                transform: translateY(0) !important;
-            }
-            /* --- END OF FIX --- */
-
-            .content-card {
-                box-shadow: none !important;
-                border: none !important;
-                padding: 0 !important;
-            }
-            
-            /* Add space between stacked cards INSIDE a section (if multiple) */
-            .content-card + .content-card {
-                 margin-top: 2rem !important;
-            }
-
-            /* Report-like headings */
-            .content-card h2 {
-                font-size: 20pt;
-                color: #000000;
-                border-bottom: 2px solid #000;
-                padding-bottom: 8px;
-                margin-top: 0;
-                page-break-after: avoid; /* Prevent breaking after a heading */
-            }
-            .content-card h3 {
-                font-size: 16pt;
-                color: #000000;
-                page-break-after: avoid;
-            }
-            .content-card h4 {
-                font-size: 14pt;
-                color: #000000;
-                page-break-after: avoid;
-            }
-            
-            p, li, td, th {
-                font-size: 12pt;
-                line-height: 1.5;
-                color: #000000;
-            }
-
-            /* Prevent lists from breaking apart */
-            ul, ol, p {
-                page-break-inside: avoid;
-            }
-
-            table {
-                font-size: 11pt;
-                width: 100%;
-                border-collapse: collapse;
-                page-break-inside: auto; /* Allow tables to span pages */
-            }
-            tr {
-                border-bottom: 1px solid #cccccc;
-                page-break-inside: avoid; /* Keep rows together */
-            }
-            td, th {
-                padding: 8px 4px;
-            }
-            .overflow-x-auto {
-                overflow-x: visible;
-            }
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cyber Illinois RAMPS Dashboard | EPNC</title>
+<meta name="claude:search" content="Year 1 report dashboard for a regional cybersecurity workforce project in Illinois: headline figures, event timeline, sector participation bars, before-and-after results, training cards, expandable goals, Year 2 plan and team. Light layout with a left section menu.">
+<meta name="description" content="Cybersecurity education and workforce development for Illinois: one regional network that connects K-12 schools, CAE-designated colleges and universities, employers, and government.">
+<style>
+:root{color-scheme:light;--bg:#f6f8fb;--surface:#fff;--ink:#14213d;--ink2:#5b6477;--line:#e3e8ef;--ring:rgba(11,11,11,.10);
+--blue:#257de0;--blue-d:#1b64be;--navy:#0e2a4d;--wash:#eaf2fd;--lite:#84b9f3;--green:#0b7a4b}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--blue-d)}
+:focus-visible{outline:3px solid #c8862a;outline-offset:2px}
+.skip{position:absolute;left:-999px;top:8px;background:#fff;padding:8px 12px;z-index:10}.skip:focus{left:8px}
+.layout{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+nav.side{position:sticky;top:0;height:100vh;padding:28px 18px;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:22px}
+.logo{width:168px;height:auto;display:block}
+nav.side ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+nav.side a{display:block;padding:9px 12px;border-radius:8px;color:var(--ink2);text-decoration:none;font-weight:600;font-size:.95rem}
+nav.side a:hover{background:var(--bg);color:var(--ink)}
+nav.side a.active{background:var(--wash);color:var(--blue-d)}
+nav.side .asof{margin-top:auto;font-size:.8rem;color:var(--ink2)}
+main{padding:40px clamp(20px,4vw,56px) 64px;max-width:1120px;width:100%}
+section{margin-bottom:56px}
+.eyebrow{font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--blue-d);margin:0 0 6px}
+h1{font-size:clamp(2rem,4vw,2.75rem);line-height:1.12;margin:0 0 10px;letter-spacing:-.01em}
+h2{font-size:clamp(1.35rem,2.4vw,1.7rem);line-height:1.25;margin:0 0 6px}
+h3{font-size:1.02rem;margin:0 0 6px}
+.sub{color:var(--ink2);margin:0 0 22px;max-width:70ch}
+.card{background:var(--surface);border:1px solid var(--ring);border-radius:14px;padding:20px 22px}
+.card p{margin:0;color:var(--ink2);font-size:.95rem}
+.card p+p{margin-top:10px}
+.hero{background:linear-gradient(135deg,var(--wash),#fff 70%);border:1px solid var(--ring);border-radius:18px;padding:32px clamp(20px,3vw,40px)}
+.hero .tag{font-size:1.1rem;color:var(--ink2);max-width:66ch;margin:0 0 22px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.pill{display:inline-block;font-size:.8rem;font-weight:600;color:var(--blue-d);background:#fff;border:1px solid var(--ring);border-radius:999px;padding:3px 10px}
+.herofig{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:26px}
+.herofig .big{font-size:clamp(3rem,7vw,4.5rem);font-weight:750;line-height:1;color:var(--navy);letter-spacing:-.02em}
+.herofig .cap{font-size:1.05rem;color:var(--ink2);max-width:32ch}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px}
+.stat{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:16px 18px}
+.stat .v{font-size:1.9rem;font-weight:700;line-height:1.1;color:var(--navy);font-variant-numeric:tabular-nums}
+.stat .l{font-size:.92rem;color:var(--ink2);margin-top:4px}
+.fn{margin:14px 0 0;font-size:.85rem;color:var(--ink2);max-width:90ch}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.stack{display:grid;gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.grid5{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.cardlist{list-style:none;margin:0;padding:0}
+.num{font-size:.78rem;font-weight:700;color:var(--blue-d);letter-spacing:.05em;text-transform:uppercase;margin:0 0 4px}
+.accent{border-left:4px solid var(--blue)}
+.chip{display:inline-block;font-size:.78rem;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--wash);color:var(--blue-d)}
+.chip.up{background:#e3f4ec;color:var(--green)}
+.chip.done{background:#e3f4ec;color:var(--green)}
+.chip.plan{background:#fff4e0;color:#8a5300}
+/* map */
+.usmap{display:block;width:100%;height:auto}
+.usmap .st{stroke:#fff;stroke-width:.8;stroke-linejoin:round}
+.usmap .st.on{cursor:pointer}
+.usmap .st.on:hover,.usmap .st.on:focus-visible,.usmap .st.sel{stroke:var(--navy);stroke-width:2.4;outline:none}
+.usmap text{text-anchor:middle;font:700 12px system-ui,-apple-system,"Segoe UI",sans-serif}
+.usmap text.cap{font-weight:600;font-size:11px;fill:#5b6477}
+.mlegend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:14px;font-size:.82rem;color:var(--ink2)}
+.mlegend span{display:inline-flex;align-items:center;gap:6px}
+.mlegend i{width:14px;height:14px;border-radius:3px;display:inline-block}
+.mlegend i.none{background:#e6ebf2;border:1px solid var(--line)}
+.mlegend .t{width:100%;font-weight:600;color:var(--ink)}
+/* ranked bars */
+.bars{list-style:none;margin:0;padding:0}
+.bars li{margin-bottom:8px;display:grid;grid-template-columns:minmax(110px,max-content) 1fr 48px;align-items:center;gap:12px;font-size:.92rem}
+.bars .bn{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bars .bt{height:14px;display:block}
+.bars .bf{display:block;height:14px;background:var(--blue);border-radius:0 4px 4px 0}
+.bars li:hover .bf,.bars li:focus-visible .bf{background:var(--blue-d)}
+.bars .bv{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+/* two-period pairs */
+.pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.pair .pv{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.big2{font-size:2.1rem;font-weight:750;color:var(--navy);line-height:1.1;font-variant-numeric:tabular-nums}
+.pfrom{font-size:.88rem!important;margin-top:2px!important}
+.pbars{display:flex;gap:14px;align-items:flex-end;height:110px;margin-top:16px;padding-bottom:22px;border-bottom:1px solid #c2c2c2;position:relative}
+.pb{flex:1;height:100%;display:flex;align-items:flex-end;position:relative;cursor:default}
+.pf{display:block;width:100%;border-radius:4px 4px 0 0;min-height:3px}
+.pf.a{background:var(--lite)}.pf.b{background:var(--blue-d)}
+.pl{position:absolute;bottom:-22px;left:0;right:0;text-align:center;font-size:.8rem;color:var(--ink2)}
+/* dumbbells */
+.dlegend{display:flex;gap:18px;font-size:.85rem;color:var(--ink2);margin-bottom:12px}
+.dlegend span{display:inline-flex;align-items:center;gap:7px}
+.dlegend i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.dlegend i.a,.dd.a{background:var(--lite)}.dlegend i.b,.dd.b{background:var(--blue-d)}
+.dumb{list-style:none;margin:0;padding:0}
+.dumb li{display:grid;grid-template-columns:210px 1fr 72px;gap:14px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
+.dumb li:first-child{border-top:0}
+.dn{font-weight:600;font-size:.93rem}
+.dt{position:relative;height:46px;margin:0 52px;background:linear-gradient(#e7e7e7,#e7e7e7) 0 26px/100% 1px no-repeat}
+.dl{position:absolute;top:24px;height:4px;background:#c9dcf3;border-radius:2px}
+.dd{position:absolute;top:19px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(11,11,11,.15)}
+.dv{position:absolute;top:16px;font-size:.82rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink2);white-space:nowrap}
+.dv.a{transform:translateX(calc(-100% - 12px))}.dv.b{transform:translateX(12px);color:var(--ink)}
+.dx{position:absolute;top:30px;font-size:.7rem;color:#8a93a6}.dx.l{left:0;transform:translateX(-50%)}.dx.r{right:0;transform:translateX(50%)}
+.dg{font-weight:700;color:var(--green);font-variant-numeric:tabular-nums;text-align:right}
+/* timeline */
+.tl{list-style:none;margin:0;padding:0 0 0 22px;border-left:2px solid #c9dcf3}
+.tl li{position:relative;margin:0 0 16px}
+.tl li::before{content:"";position:absolute;left:-30px;top:22px;width:14px;height:14px;border-radius:50%;background:var(--blue-d);border:3px solid #fff;box-shadow:0 0 0 1px rgba(11,11,11,.12)}
+.when{margin:0 0 2px!important;font-size:.8rem!important;font-weight:700;color:var(--blue-d)!important;text-transform:uppercase;letter-spacing:.05em}
+/* expandable goals */
+details.goal{background:var(--surface);border:1px solid var(--ring);border-radius:14px;margin-bottom:10px}
+details.goal summary{cursor:pointer;padding:16px 22px;font-weight:700;list-style:none;display:flex;gap:12px;align-items:baseline}
+details.goal summary::-webkit-details-marker{display:none}
+details.goal summary::after{content:"+";margin-left:auto;font-size:1.3rem;line-height:1;color:var(--blue-d)}
+details.goal[open] summary::after{content:"\2212"}
+details.goal summary .gn{color:var(--blue-d);font-size:.85rem;white-space:nowrap}
+details.goal .gb{padding:0 22px 18px}
+.obj{list-style:none;margin:0;padding:0}
+.obj li{padding:10px 0;border-top:1px solid var(--line);font-size:.93rem}
+.obj li b{color:var(--blue-d);margin-right:6px}
+.obj .m{display:block;color:var(--ink2);font-size:.86rem;margin-top:2px}
+.obj .m::before{content:"Measure: ";font-weight:600}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.cols2 h4{margin:0 0 6px;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}
+.cols2 ul{margin:0;padding-left:18px;color:var(--ink2);font-size:.92rem}
+.cols2 li{margin-bottom:4px}
+ul.ticks{margin:8px 0 0;padding-left:18px;color:var(--ink2);font-size:.92rem}
+ul.ticks li{margin-bottom:4px}
+/* team, links, quote */
+.team{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.team li{display:flex;flex-direction:column;gap:2px}
+.team .role{color:var(--blue-d);font-size:.88rem;font-weight:600}
+.team p{margin-top:8px!important;font-size:.9rem!important}
+a.link{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:inherit;transition:border-color .15s}
+a.link:hover{border-color:var(--blue)}
+a.link h3{color:var(--blue-d)}
+a.link .go{margin-top:auto;padding-top:10px;font-size:.88rem;font-weight:600;color:var(--blue-d)}
+.callout{background:var(--navy);color:#fff;border-radius:16px;padding:26px 30px;font-size:1.25rem;line-height:1.45;font-weight:600;margin:0}
+.callout span{display:block;font-size:.85rem;font-weight:500;opacity:.8;margin-top:10px}
+details.table{margin-top:14px}
+details.table summary{cursor:pointer;color:var(--blue-d);font-weight:600;font-size:.92rem}
+table{border-collapse:collapse;margin-top:10px;font-size:.92rem;background:#fff}
+th,td{text-align:left;padding:7px 14px;border-bottom:1px solid var(--line)}
+td:not(:first-child),th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.tip{position:absolute;pointer-events:none;background:#fff;border:1px solid var(--ring);box-shadow:0 6px 20px rgba(14,42,77,.12);border-radius:10px;padding:8px 12px;font-size:.85rem;white-space:nowrap;opacity:0;transform:translate(-50%,-110%);z-index:20}
+.tip.show{opacity:1}
+.tip b{display:block;font-size:.95rem;color:var(--ink)}
+footer{border-top:1px solid var(--line);padding-top:20px;color:var(--ink2);font-size:.88rem}
+@media (max-width:900px){
+ .layout{grid-template-columns:minmax(0,1fr)} nav.side{min-width:0}
+ nav.side{position:sticky;top:0;z-index:5;height:auto;flex-direction:row;align-items:center;padding:10px 14px;gap:14px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
+ .logo{width:96px;flex:none}
+ nav.side ul{flex-direction:row;gap:4px}
+ nav.side a{white-space:nowrap;padding:7px 10px;font-size:.88rem}
+ nav.side .asof{display:none}
+ html{scroll-padding-top:70px}
+ .cols2,.grid2{grid-template-columns:1fr}
+ .dumb li{grid-template-columns:1fr 56px}.dn{grid-column:1/-1}
+ .bars li{grid-template-columns:110px 1fr 40px}
+}
+@media print{
+ body{background:#fff}.layout{display:block}nav.side,.skip,.tip{display:none}
+ main{padding:0;max-width:none}section,.card,.hero,details.goal{break-inside:avoid}
+ details.table summary{display:none}
+ a{color:inherit;text-decoration:none}
+}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:8px 0 0;font-size:.9rem}.kv dt{color:var(--ink2)}.kv dd{margin:0;font-weight:600}
+.kpis{list-style:none;margin:16px 0 0;padding:0}.kpis li{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line);font-size:.93rem}
+.kpis li:first-child{border-top:0}.kb{font-variant-numeric:tabular-nums;color:var(--ink2)}.kb b{color:var(--navy);font-size:1.25rem}
+.card-in p{margin:0 0 10px;color:var(--ink2);font-size:.95rem;max-width:80ch}.card-in .ticks{max-width:80ch}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}</style>
 </head>
-<body class="text-slate-800">
-
-    <!-- Full-screen Modal -->
-    <div id="modal-backdrop" class="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4 z-50 hidden transition-opacity duration-300">
-        <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl p-6 relative" onclick="event.stopPropagation()">
-            <button id="modal-close-btn" class="absolute top-4 right-4 text-gray-500 hover:text-gray-800">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-            </button>
-            <h2 id="modal-title" class="text-2xl font-bold text-slate-900 mb-4">KPI Details</h2>
-            <div id="modal-chart" class="d3-chart w-full h-72"></div>
-        </div>
-    </div>
-
-    <!-- Chart Tooltip -->
-    <div id="chart-tooltip"></div>
-
-    <!-- Main Layout -->
-    <div class="flex flex-col md:flex-row min-h-screen">
-        
-        <!-- Left Navigation -->
-        <nav class="md:w-64 bg-slate-900 text-slate-200 p-6 md:p-10 md:fixed md:h-full overflow-y-auto">
-            <!-- Logo Header Removed -->
-            
-            <!-- Spacer div to align menu with content cards -->
-            <div class="h-32 hidden md:block"></div> 
-
-            <ul id="main-nav" class="space-y-2">
-                <li>
-                    <a href="#" class="flex items-center py-2.5 px-4 rounded-lg font-medium bg-blue-600 text-white" data-target="overview">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-                        RAMPS Overview
-                    </a>
-                </li>
-                <li>
-                    <a href="#" class="flex items-center py-2.5 px-4 rounded-lg font-medium text-slate-300 hover:bg-slate-800 hover:text-white" data-target="team">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-                        Leadership Team
-                    </a>
-                </li>
-                <li>
-                    <a href="#" class="flex items-center py-2.5 px-4 rounded-lg font-medium text-slate-300 hover:bg-slate-800 hover:text-white" data-target="goals">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>
-                        Project Goals
-                    </a>
-                </li>
-                <li>
-                    <a href="#" class="flex items-center py-2.5 px-4 rounded-lg font-medium text-slate-300 hover:bg-slate-800 hover:text-white" data-target="dashboard">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-                        Year 1 Accomplishments
-                    </a>
-                </li>
-                <li>
-                    <a href="#" class="flex items-center py-2.5 px-4 rounded-lg font-medium text-slate-300 hover:bg-slate-800 hover:text-white" data-target="highlights">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                        Special Highlights
-                    </a>
-                </li>
-                <li>
-                    <a href="#" class="flex items-center py-2.5 px-4 rounded-lg font-medium text-slate-300 hover:bg-slate-800 hover:text-white" data-target="plan">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-                        Year 2 Plan & Challenges
-                    </a>
-                </li>
-                <li>
-                    <a href="#" class="flex items-center py-2.5 px-4 rounded-lg font-medium text-slate-300 hover:bg-slate-800 hover:text-white" data-target="conclusion">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><path d="M15 12H3"></path></svg>
-                        Conclusion
-                    </a>
-                </li>
-            </ul>
-        </nav>
-
-        <!-- Main Content -->
-        <main class="flex-1 md:ml-64">
-            <div class="p-6 md:p-10">
-                <!-- Header -->
-                <header>
-                    <div id="report-controls" class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8">
-                        <div>
-                            <h1 class="text-4xl font-bold text-slate-900">Cyber Illinois: RAMPS</h1>
-                            <p id="report-subtitle" class="text-xl text-slate-600 mt-1">Annual Report (2024-2025)</p>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2 mt-4 sm:mt-0">
-                            <select id="report-select" class="bg-white border border-slate-300 rounded-md shadow-sm py-2 px-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                <option>Annual Report</option>
-                                <option>Current Report</option>
-                                <option>Semi-Annual Report</option>
-                                <option>Final Report</option>
-                            </select>
-                            <button id="print-pdf-btn" class="bg-blue-600 text-white font-medium py-2 px-4 rounded-md flex items-center space-x-2 hover:bg-blue-700 transition-colors">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-                                <span>Print PDF</span>
-                            </button>
-                        </div>
-                    </div>
-                </header>
-
-                <!-- Section 1: RAMPS Overview -->
-                <section id="overview" class="active space-y-8">
-                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 fade-in content-card">
-                        <h2 class="text-2xl font-bold mb-4">Project Details</h2>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left">
-                                <tbody id="project-details-table">
-                                    <!-- Project details will be injected here by JS -->
-                                    <tr class="border-b">
-                                        <td class="py-2 pr-4 font-semibold">Loading...</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 fade-in fade-in-delay-1 content-card">
-                        <h2 class="text-2xl font-bold mb-4">Executive Summary</h2>
-                        <div id="executive-summary-content" class="space-y-4">
-                            <p class="text-lg text-slate-700 leading-relaxed">Loading executive summary...</p>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Section 2: Leadership Team -->
-                <section id="team" class="space-y-8">
-                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 fade-in content-card">
-                        <h2 class="text-2xl font-bold mb-4">Project Leadership Team</h2>
-                        <p id="team-intro" class="text-lg text-slate-700 leading-relaxed">
-                            Loading team introduction...
-                        </p>
-                        <div id="team-members-list">
-                            <!-- Team members will be injected here by JS -->
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Section 3: Project Goals -->
-                <section id="goals" class="space-y-8">
-                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 fade-in content-card">
-                        <h2 class="text-2xl font-bold mb-4">Project Goals and Objectives</h2>
-                        <p id="goals-intro" class="text-lg text-slate-700 leading-relaxed">
-                            Loading project goals...
-                        </p>
-                        <div id="project-goals-list">
-                            <!-- Project goals will be injected here by JS -->
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Section 4: Year 1 Accomplishments -->
-                <section id="dashboard" class="space-y-8">
-                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 fade-in content-card">
-                        <h2 class="text-2xl font-bold mb-4">Year One Summary</h2>
-                        <p id="y1-summary-intro" class="text-lg text-slate-700 leading-relaxed">
-                            Loading Year 1 summary...
-                        </p>
-                        <div id="y1-summary-events">
-                            <!-- Year 1 summary events will be injected here by JS -->
-                        </div>
-                    </div>
-                    
-                    <!-- KPI Grid -->
-                    <div id="kpi-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                        <!-- KPIs will be injected here by JS -->
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200"><p>Loading KPIs...</p></div>
-                    </div>
-
-                    <!-- Sector Chart & Growth Chart -->
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                        <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-slate-200 fade-in fade-in-delay-2">
-                            <h3 class="text-xl font-bold mb-4">Advisory Engagement by Sector</h3>
-                            <div id="sector-chart-container" class="d3-chart w-full h-96"></div>
-                        </div>
-                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 fade-in fade-in-delay-3">
-                            <h3 class="text-xl font-bold mb-4">Top Certification Focus</h3>
-                            <div id="growth-chart-container" class="space-y-4">
-                                <!-- Certification focus bars will be injected here by JS -->
-                                <p>Loading chart...</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 fade-in fade-in-delay-4 content-card">
-                        <h2 class="text-2xl font-bold mb-4">Accomplishments Under Project Goals</h2>
-                        <div id="accomplishments-by-goal-list">
-                            <!-- Accomplishments by goal will be injected here by JS -->
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Section 5: Special Highlights -->
-                <section id="highlights" class="space-y-8">
-                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 fade-in content-card">
-                        <h2 class="text-2xl font-bold mb-4">Special Highlights: Professional Development and Training</h2>
-                        <p id="training-intro" class="text-lg text-slate-700 leading-relaxed">
-                            Loading training highlights...
-                        </p>
-                        <div id="training-initiatives-list">
-                            <!-- Training initiatives will be injected here by JS -->
-                        </div>
-                    </div>
-
-                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 fade-in fade-in-delay-1 content-card">
-                        <h2 class="text-2xl font-bold mb-4">Special Highlights: Strategic Partnership (NCYTE)</h2>
-                        <p id="partnership-intro" class="text-lg text-slate-700 leading-relaxed">
-                            Loading partnership highlights...
-                        </p>
-                        <div id="partnership-sections-list">
-                            <!-- Partnership sections will be injected here by JS -->
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Section 6: Year 2 Plan & Challenges -->
-                <section id="plan" class="space-y-8">
-                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 fade-in content-card">
-                        <h2 class="text-2xl font-bold mb-4">Plans for the Next Reporting Period (Year 2)</h2>
-                        <p id="y2-plan-intro" class="text-lg text-slate-700 leading-relaxed">
-                            Loading Year 2 plan...
-                        </p>
-                        <div id="y2-plan-list">
-                            <!-- Year 2 plans will be injected here by JS -->
-                        </div>
-                    </div>
-                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 fade-in fade-in-delay-1 content-card">
-                        <h2 class="text-2xl font-bold mb-4">Changes and Challenges</h2>
-                        <div id="changes-challenges-content">
-                            <!-- Changes and challenges will be injected here by JS -->
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Section 7: Conclusion -->
-                <section id="conclusion" class="space-y-8">
-                     <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 fade-in content-card">
-                        <h2 class="text-2xl font-bold mb-4">Conclusion</h2>
-                        <div id="conclusion-content" class="space-y-4">
-                            <p class="text-lg text-slate-700 leading-relaxed">Loading conclusion...</p>
-                        </div>
-                    </div>
-                </section>
-
-            </div>
-        </main>
-    </div>
-
-    <!-- Core JavaScript Logic -->
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-
-            // --- GLOBAL DATA STORE ---
-            let reportData = {};
-            let activeChartDrawers = {}; // Object to store chart drawing functions
-
-            // --- SELECTORS ---
-            const navContainer = document.getElementById('main-nav');
-            const navButtons = navContainer.querySelectorAll('a');
-            const contentSections = document.querySelectorAll('main > div > section');
-            const modalBackdrop = document.getElementById('modal-backdrop');
-            const modalCloseBtn = document.getElementById('modal-close-btn');
-            const modalTitle = document.getElementById('modal-title');
-            const chartTooltip = document.getElementById('chart-tooltip');
-            const printBtn = document.getElementById('print-pdf-btn');
-            const reportSelect = document.getElementById('report-select');
-            
-            // --- DATA POPULATION FUNCTIONS ---
-
-            function populateProjectDetails(details) {
-                const tableBody = document.getElementById('project-details-table');
-                if (!tableBody || !details) return;
-                tableBody.innerHTML = details.map(item => `
-                    <tr class="border-b last:border-b-0">
-                        <td class="py-2 pr-4 font-semibold">${item.label}</td>
-                        <td class="py-2 text-slate-700">${item.value}</td>
-                    </tr>
-                `).join('');
-            }
-
-            function populateExecutiveSummary(summary) {
-                const container = document.getElementById('executive-summary-content');
-                if (!container || !summary) return;
-                container.innerHTML = summary.map(p => `
-                    <p class="text-lg text-slate-700 leading-relaxed">${p}</p>
-                `).join('');
-            }
-
-            function populateTeam(team) {
-                const intro = document.getElementById('team-intro');
-                const container = document.getElementById('team-members-list');
-                if (!intro || !container || !team) return;
-                intro.textContent = team.introduction;
-                container.innerHTML = team.members.map(member => `
-                    <h3>${member.name} - ${member.title}</h3>
-                    <p class="text-slate-600 leading-relaxed">${member.bio}</p>
-                `).join('');
-            }
-
-            function populateGoals(goals) {
-                const intro = document.getElementById('goals-intro');
-                const container = document.getElementById('project-goals-list');
-                if (!intro || !container || !goals) return;
-                intro.textContent = goals.introduction;
-                container.innerHTML = goals.goals.map(goal => `
-                    <h3>${goal.title}</h3>
-                    <ul>
-                        ${(goal.objectives || []).map(obj => `
-                            <li>
-                                <strong>Objective ${obj.id}:</strong> ${obj.text}
-                                <br><em>Metric: ${obj.metric}</em>
-                            </li>
-                        `).join('')}
-                    </ul>
-                `).join('');
-            }
-
-            function populateYear1Summary(summary) {
-                const intro = document.getElementById('y1-summary-intro');
-                const container = document.getElementById('y1-summary-events');
-                if (!intro || !container || !summary) return;
-                intro.textContent = summary.introduction;
-                container.innerHTML = (summary.events || []).map(event => `
-                    <h4>${event.title}</h4>
-                    <p class="text-slate-600 leading-relaxed">${event.description}</p>
-                `).join('');
-            }
-
-            function populateKPIs(kpis) {
-                const container = document.getElementById('kpi-grid');
-                if (!container || !kpis) return;
-                container.innerHTML = kpis.map((kpi, i) => `
-                    <div id="${kpi.id}" class="kpi-card bg-white p-6 rounded-xl shadow-sm border border-slate-200 card-hover cursor-pointer fade-in fade-in-delay-${i}" 
-                         data-values='${JSON.stringify(kpi.modalData)}' 
-                         data-title="${kpi.modalTitle}">
-                        
-                        <h3 class="text-base font-semibold text-slate-600">${kpi.title}</h3>
-                        <div class="flex justify-between items-baseline">
-                            <span class="text-4xl font-extrabold text-slate-900 kpi-value" data-target="${kpi.target}">0</span>
-                            <span class="text-lg font-bold text-green-600">${kpi.growth}</span>
-                        </div>
-                        <p class="text-sm text-slate-500 mt-1">${kpi.description}</p>
-                    </div>
-                `).join('');
-                
-                // Re-attach event listeners to new KPI cards
-                document.querySelectorAll('.kpi-card').forEach(card => card.addEventListener('click', showModal));
-            }
-
-            function populateGrowthChart(chartData) {
-                const container = document.getElementById('growth-chart-container');
-                if (!container || !chartData) return;
-                container.innerHTML = chartData.map(bar => `
-                    <div class="growth-bar">
-                        <div class="flex justify-between mb-1">
-                            <span class="text-sm font-medium text-slate-700">${bar.name}</span>
-                            <span class="text-sm font-medium text-slate-500">${bar.label}</span>
-                        </div>
-                        <div class="w-full bg-slate-200 rounded-full h-2.5">
-                            <div class="growth-bar-fill bg-blue-600 h-2.5 rounded-full" style="width: ${bar.width};"></div>
-                        </div>
-                    </div>
-                `).join('');
-            }
-
-            function populateAccomplishmentsByGoal(goals) {
-                const container = document.getElementById('accomplishments-by-goal-list');
-                if (!container || !goals) return;
-                container.innerHTML = goals.map(goal => `
-                    <h3>${goal.title}</h3>
-                    <ul>
-                        ${(goal.accomplishments || []).map(item => `<li>${item}</li>`).join('')}
-                    </ul>
-                `).join('');
-            }
-
-            function populateHighlightsTraining(training) {
-                const intro = document.getElementById('training-intro');
-                const container = document.getElementById('training-initiatives-list');
-                if (!intro || !container || !training) return;
-                intro.textContent = training.introduction;
-                container.innerHTML = (training.initiatives || []).map(item => `
-                    <h3>${item.title}</h3>
-                    <p class="text-slate-600 leading-relaxed"><strong>${item.subtitle}</strong><br>${item.description}</p>
-                    ${item.detailsTitle ? `<h4>${item.detailsTitle}</h4>` : ''}
-                    ${item.details ? `<ul>${(item.details || []).map(d => `<li>${d}</li>`).join('')}</ul>` : ''}
-                    ${item.conclusion ? `<p class="text-slate-600 leading-relaxed">${item.conclusion}</p>` : ''}
-                `).join('');
-            }
-
-            function populateHighlightsPartnership(partnership) {
-                const intro = document.getElementById('partnership-intro');
-                const container = document.getElementById('partnership-sections-list');
-                if (!intro || !container || !partnership) return;
-                intro.textContent = partnership.introduction;
-                container.innerHTML = (partnership.sections || []).map(section => `
-                    <h3>${section.title}</h3>
-                    ${Array.isArray(section.description) ? 
-                        section.description.map(p => `<p class="text-slate-600 leading-relaxed ${section.description.indexOf(p) > 0 ? 'mt-4' : ''}">${p}</p>`).join('') : 
-                        `<p class="text-slate-600 leading-relaxed">${section.description || ''}</p>`
-                    }
-                    ${section.list ? `<ul>${(section.list || []).map(item => `<li>${item}</li>`).join('')}</ul>` : ''}
-                `).join('');
-            }
-
-            function populateYear2Plan(plan) {
-                const intro = document.getElementById('y2-plan-intro');
-                const container = document.getElementById('y2-plan-list');
-                if (!intro || !container || !plan) return;
-                intro.textContent = plan.introduction;
-                container.innerHTML = (plan.plans || []).map(item => `
-                    <h4>${item.title}</h4>
-                    <p class="text-slate-600 leading-relaxed">${item.description}</p>
-                    ${item.sublist ? `<ul class="!mt-2 !ml-4">${(item.sublist || []).map(s => `<li>${s}</li>`).join('')}</ul>` : ''}
-                    ${item.note ? `<p class="text-sm text-slate-600 leading-relaxed">${item.note}</p>` : ''}
-                `).join('');
-            }
-
-            function populateChallenges(challenges) {
-                const container = document.getElementById('changes-challenges-content');
-                if (!container || !challenges) return;
-                container.innerHTML = `
-                    <h3>${challenges.changes.title}</h3>
-                    <p class="text-slate-600 leading-relaxed">${challenges.changes.description}</p>
-                    <h3 class="mt-6">${challenges.delays.title}</h3>
-                    ${(challenges.delays.description || []).map(p => `<p class="text-slate-600 leading-relaxed ${challenges.delays.description.indexOf(p) > 0 ? 'mt-4' : ''}">${p}</p>`).join('')}
-                `;
-            }
-
-            function populateConclusion(conclusion) {
-                const container = document.getElementById('conclusion-content');
-                if (!container || !conclusion) return;
-                container.innerHTML = (conclusion.paragraphs || []).map(p => `
-                    <p class="text-lg text-slate-700 leading-relaxed">${p}</p>
-                `).join('');
-            }
-
-            function populateDashboard() {
-                if (!reportData) return;
-
-                // Populate all sections
-                populateProjectDetails(reportData.projectDetails || []);
-                populateExecutiveSummary(reportData.overview.executiveSummary || []);
-                populateTeam(reportData.leadershipTeam || {});
-                populateGoals(reportData.projectGoals || {});
-                populateYear1Summary(reportData.year1Accomplishments.summary || {});
-                populateKPIs(reportData.year1Accomplishments.kpis || []);
-                populateGrowthChart(reportData.year1Accomplishments.charts.certificationFocus || []);
-                populateAccomplishmentsByGoal(reportData.year1Accomplishments.byGoal || []);
-                populateHighlightsTraining(reportData.specialHighlights.training || {});
-                populateHighlightsPartnership(reportData.specialHighlights.partnership || {});
-                populateYear2Plan(reportData.year2Plan || {});
-                populateChallenges(reportData.challenges || {});
-                populateConclusion(reportData.conclusion || {});
-
-                // Set up chart drawing functions
-                activeChartDrawers['dashboard'] = () => {
-                    if (reportData.charts) {
-                        drawSectorChart(reportData.charts.sectorEngagement || []);
-                    }
-                };
-                
-                // This chart was in the old EPNC 'goals' tab, but there's no div for it.
-                // I'll leave this here in case you add a div with id="advisor-chart-container"
-                activeChartDrawers['goals'] = () => {
-                    // createAdvisorChart(reportData.charts.advisorChart || []);
-                };
-
-                // Trigger animations for the initially active section
-                triggerSectionAnimations(document.querySelector('section.active'));
-            }
-
-
-            // --- ANIMATION OBSERVER ---
-            const animationObserver = new IntersectionObserver((entries, observer) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        const el = entry.target;
-                        if (el.classList.contains('pillar-counter') || el.classList.contains('kpi-value')) {
-                            animateCounter(el);
-                        }
-                        if (el.classList.contains('growth-bar-fill')) {
-                            el.style.transform = 'scaleX(1)';
-                        }
-                        if (el.classList.contains('fade-in')) {
-                            el.classList.add('is-visible');
-                        }
-                        observer.unobserve(el);
-                    }
-                });
-            }, { threshold: 0.1 });
-
-            function triggerSectionAnimations(section) {
-                if (!section) return; // Add null check
-                section.querySelectorAll('.pillar-counter, .kpi-value, .growth-bar-fill, .fade-in').forEach(el => {
-                    // Reset animations for re-triggering
-                    if (el.classList.contains('fade-in')) {
-                        el.classList.remove('is-visible');
-                    }
-                    if (el.classList.contains('growth-bar-fill')) {
-                        // For growth bars, we let them animate once on load
-                        animationObserver.observe(el);
-                    } else {
-                        animationObserver.observe(el);
-                    }
-                });
-            }
-
-            // --- NAVIGATION ---
-            navContainer.addEventListener('click', (e) => {
-                const clickedButton = e.target.closest('a');
-                if (!clickedButton) return;
-                
-                e.preventDefault();
-                const targetId = clickedButton.dataset.target;
-                const targetSection = document.getElementById(targetId);
-
-                // Update buttons
-                navButtons.forEach(btn => {
-                    btn.classList.remove('bg-blue-600', 'text-white');
-                    btn.classList.add('text-slate-300', 'hover:bg-slate-800');
-                });
-                clickedButton.classList.add('bg-blue-600', 'text-white');
-                clickedButton.classList.remove('text-slate-300', 'hover:bg-slate-800');
-
-                // Update content sections
-                contentSections.forEach(section => {
-                    section.classList.remove('active');
-                });
-                if (targetSection) {
-                    targetSection.classList.add('active');
-                    triggerSectionAnimations(targetSection);
-                    
-                    // Draw charts for the newly active section
-                    if (activeChartDrawers[targetId]) {
-                        // Use a small timeout to ensure section is visible
-                        setTimeout(activeChartDrawers[targetId], 50);
-                    }
-                    
-                    // Scroll to top of main content area on tab change
-                    if (document.querySelector('main')) {
-                        document.querySelector('main').scrollTop = 0;
-                    }
-                }
-            });
-
-            // --- MODAL LOGIC ---
-            function showModal(e) {
-                const card = e.currentTarget;
-                const values = JSON.parse(card.dataset.values);
-                const title = card.dataset.title;
-                
-                modalTitle.textContent = `${title} (YoY Growth)`;
-                modalBackdrop.classList.remove('hidden');
-                document.body.style.overflow = 'hidden'; // Prevent background scrolling
-                createModalBarChart(values, '#modal-chart');
-            }
-
-            function hideModal() {
-                modalBackdrop.classList.add('hidden');
-                document.body.style.overflow = 'auto';
-            }
-
-            // Note: KPI card listeners are now added in populateKPIs()
-            modalCloseBtn.addEventListener('click', hideModal);
-            modalBackdrop.addEventListener('click', (e) => {
-                if (e.target === modalBackdrop) {
-                    hideModal();
-                }
-            });
-            
-            // --- COUNTER ANIMATION ---
-            function animateCounter(el) {
-                const target = parseInt(el.dataset.target, 10);
-                if (isNaN(target)) return;
-                
-                const duration = 1500;
-                let startTimestamp = null;
-                const step = (timestamp) => {
-                    if (!startTimestamp) startTimestamp = timestamp;
-                    const progress = Math.min((timestamp - startTimestamp) / duration, 1);
-                    const currentValue = Math.floor(progress * target);
-                    el.textContent = currentValue.toLocaleString();
-                    if (progress < 1) {
-                        window.requestAnimationFrame(step);
-                    } else {
-                        el.textContent = target.toLocaleString(); // Ensure final value
-                    }
-                };
-                window.requestAnimationFrame(step);
-            }
-
-            // --- REPORT CONTROLS ---
-            function updateReportTitle(reportType) {
-                const subtitle = document.getElementById('report-subtitle');
-                if (!subtitle) return;
-                let year = "";
-                const date = new Date();
-                const options = { year: 'numeric', month: 'long', day: 'numeric' };
-
-                switch(reportType) {
-                    case 'Current Report':
-                        year = ` (${date.toLocaleDateString('en-US', options)})`;
-                        break;
-                    case 'Semi-Annual Report':
-                        year = " (April 2025)"; // Based on Oct 2025 report date
-                        break;
-                    case 'Annual Report':
-                        year = " (2024-2025)"; // The default
-                        break;
-                    case 'Final Report':
-                        year = " (Sept 2026)"; // Based on project period
-                        break;
-                }
-                subtitle.textContent = `${reportType}${year}`;
-            }
-
-            printBtn.addEventListener('click', () => {
-                window.print();
-            });
-
-            reportSelect.addEventListener('change', (e) => {
-                updateReportTitle(e.target.value);
-            });
-
-
-            // --- D3 CHARTS ---
-
-            // 1. Modal Bar Chart (for KPIs)
-            function createModalBarChart(data, containerSelector) {
-                const container = d3.select(containerSelector);
-                if (!container.node()) return;
-                container.selectAll("*").remove(); // Clear previous chart
-
-                const margin = { top: 20, right: 20, bottom: 30, left: 50 };
-                const width = container.node().getBoundingClientRect().width - margin.left - margin.right;
-                const height = container.node().getBoundingClientRect().height - margin.top - margin.bottom;
-
-                const svg = container.append("svg")
-                    .attr("width", width + margin.left + margin.right)
-                    .attr("height", height + margin.top + margin.bottom)
-                    .append("g")
-                    .attr("transform", `translate(${margin.left},${margin.top})`);
-
-                const x = d3.scaleBand()
-                    .domain(data.map(d => d.year)) // "year" is used as the category label
-                    .range([0, width])
-                    .padding(0.4);
-
-                const y = d3.scaleLinear()
-                    .domain([0, d3.max(data, d => d.value) * 1.1]) // Add 10% buffer
-                    .range([height, 0]);
-
-                svg.append("g")
-                    .attr("transform", `translate(0,${height})`)
-                    .call(d3.axisBottom(x).tickSizeOuter(0));
-
-                svg.append("g")
-                    .call(d3.axisLeft(y).ticks(5).tickFormat(d3.format("~s"))); // e.g., 100k
-
-                svg.selectAll(".bar")
-                    .data(data)
-                    .enter().append("rect")
-                    .attr("class", "bar")
-                    .attr("x", d => x(d.year))
-                    .attr("y", height) // Start from bottom
-                    .attr("width", x.bandwidth())
-                    .attr("height", 0) // Start with 0 height
-                    .attr("fill", (d, i) => i === 0 ? "#60a5fa" : "#2563eb") // Lighter/darker blue
-                    .attr("rx", 3) // Rounded corners
-                    .transition()
-                    .duration(1000)
-                    .attr("y", d => y(d.value))
-                    .attr("height", d => height - y(d.value));
-            }
-
-            // 2. Advisor Diverging Chart (Example, if you add the div)
-            function createAdvisorChart(data) {
-                const container = d3.select("#advisor-chart-container");
-                if (!container.node() || !data || data.length === 0) return;
-                
-                const margin = { top: 10, right: 30, bottom: 20, left: 120 };
-                const width = container.node().getBoundingClientRect().width - margin.left - margin.right;
-                const height = data.length * 40; // 40px per bar
-                
-                container.selectAll("*").remove();
-
-                const svg = container.append("svg")
-                    .attr("width", width + margin.left + margin.right)
-                    .attr("height", height + margin.top + margin.bottom)
-                    .append("g")
-                    .attr("transform", `translate(${margin.left},${margin.top})`);
-                
-                const y = d3.scaleBand()
-                    .domain(data.map(d => d.category))
-                    .range([0, height])
-                    .padding(0.3);
-                
-                const x = d3.scaleLinear()
-                    .domain([-60, 60]) // Centered at 0
-                    .range([0, width]);
-
-                // Y-Axis (Category Labels)
-                svg.append("g")
-                    .call(d3.axisLeft(y).tickSize(0))
-                    .attr("class", "text-sm")
-                    .select(".domain").remove();
-                
-                // X-Axis (Center Line)
-                svg.append("g")
-                    .attr("transform", `translate(${x(0)}, 0)`)
-                    .call(d3.axisBottom(x).tickValues([0]).tickFormat("").tickSize(height))
-                    .select(".domain").remove();
-
-                // Pre-Training Bars (Negative)
-                svg.selectAll(".bar-pre")
-                    .data(data)
-                    .join("rect")
-                    .attr("class", "bar-pre")
-                    .attr("y", d => y(d.category))
-                    .attr("x", d => x(d.pre))
-                    .attr("width", 0) // Start at 0
-                    .attr("height", y.bandwidth())
-                    .attr("fill", "#fca5a5") // red-300
-                    .transition().duration(1000).delay(200)
-                    .attr("width", d => x(0) - x(d.pre));
-
-                // Post-Training Bars (Positive)
-                svg.selectAll(".bar-post")
-                    .data(data)
-                    .join("rect")
-                    .attr("class", "bar-post")
-                    .attr("y", d => y(d.category))
-                    .attr("x", x(0))
-                    .attr("width", 0) // Start at 0
-                    .attr("height", y.bandwidth())
-                    .attr("fill", "#6ee7b7") // green-300
-                    .transition().duration(1000).delay(200)
-                    .attr("width", d => x(d.post) - x(0));
-            }
-            
-            // 3. Sector Engagement Bar Chart (Replaced US Map)
-            function drawSectorChart(data) {
-                const container = d3.select("#sector-chart-container");
-                if (!container.node() || !data || data.length === 0) return;
-                
-                container.selectAll("*").remove();
-
-                const margin = { top: 20, right: 20, bottom: 100, left: 50 };
-                const width = container.node().getBoundingClientRect().width - margin.left - margin.right;
-                const height = container.node().getBoundingClientRect().height - margin.top - margin.bottom;
-
-                const svg = container.append("svg")
-                    .attr("width", width + margin.left + margin.right)
-                    .attr("height", height + margin.top + margin.bottom)
-                    .append("g")
-                    .attr("transform", `translate(${margin.left},${margin.top})`);
-
-                const x = d3.scaleBand()
-                    .domain(data.map(d => d.sector))
-                    .range([0, width])
-                    .padding(0.3);
-
-                const y = d3.scaleLinear()
-                    .domain([0, d3.max(data, d => d.participants) * 1.1])
-                    .range([height, 0]);
-
-                // X-Axis
-                svg.append("g")
-                    .attr("transform", `translate(0,${height})`)
-                    .call(d3.axisBottom(x))
-                    .selectAll("text")
-                    .attr("transform", "translate(-10,0)rotate(-45)")
-                    .style("text-anchor", "end");
-
-                // Y-Axis
-                svg.append("g")
-                    .call(d3.axisLeft(y).ticks(5).tickFormat(d3.format("~s")));
-
-                // Bars
-                svg.selectAll(".bar")
-                    .data(data)
-                    .enter().append("rect")
-                    .attr("class", "bar")
-                    .attr("x", d => x(d.sector))
-                    .attr("y", height)
-                    .attr("width", x.bandwidth())
-                    .attr("height", 0)
-                    .attr("fill", "#3b82f6") // blue-600
-                    .attr("rx", 3)
-                    .on("mouseover", (event, d) => {
-                        chartTooltip.style("opacity", 1)
-                            .html(`<strong>${d.sector}</strong><br>${d.participants} Participants`);
-                    })
-                    .on("mousemove", (event) => {
-                        chartTooltip.style("left", (event.pageX + 15) + "px")
-                                  .style("top", (event.pageY - 28) + "px");
-                    })
-                    .on("mouseout", () => {
-                        chartTooltip.style("opacity", 0);
-                    })
-                    .transition()
-                    .duration(1000)
-                    .delay((d, i) => i * 100)
-                    .attr("y", d => y(d.participants))
-                    .attr("height", d => height - y(d.participants));
-            }
-            
-            // --- INITIALIZE APPLICATION ---
-            async function initializeApp() {
-                try {
-                    // Fetch data from the JSON file, appending a timestamp to prevent caching
-                    const response = await fetch('ramps_report_data.json?' + new Date().getTime()); 
-                    if (!response.ok) {
-                        throw new Error(`HTTP error! status: ${response.status}`);
-                    }
-                    reportData = await response.json();
-                    
-                    // Once data is loaded, populate the dashboard
-                    populateDashboard();
-
-                } catch (error) {
-                    console.error("Could not load report data:", error);
-                    const overviewSection = document.getElementById('overview');
-                    if (overviewSection) {
-                        overviewSection.innerHTML = 
-                            `<div class="bg-white p-8 rounded-xl shadow-sm border border-red-300">
-                                <h2 class="text-2xl font-bold text-red-700 mb-4">Error Loading Report</h2>
-                                <p class="text-lg text-red-600">Could not fetch data from <code>ramps_report_data.json</code>.</p>
-                                <p class="text-sm text-slate-500 mt-4">Please ensure the file exists and is in the same directory as the HTML file.</p>
-                                <pre class="bg-slate-100 p-4 rounded-md text-sm mt-2">${error}</pre>
-                            </div>`;
-                    }
-                }
-            }
-
-            initializeApp(); // Start the application
-
-        });
-    </script>
-
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="layout">
+<nav class="side" aria-label="Dashboard sections">
+ <img class="logo" src="data:image/png;base64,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" alt="Education Pathway National Center (EPNC)">
+ <ul><li><a href="#overview">Overview</a></li><li><a href="#summary">Summary</a></li><li><a href="#year1">Year 1</a></li><li><a href="#community">Community</a></li><li><a href="#training">Training</a></li><li><a href="#goals">Goals</a></li><li><a href="#year2">Year 2</a></li><li><a href="#team">Team</a></li></ul>
+ <p class="asof">Year 1 report, October 2025</p>
+</nav>
+<main id="main">
+<section id="overview" class="hero" aria-labelledby="h-overview">
+ <p class="eyebrow">EPNC impact dashboard</p>
+ <h1 id="h-overview">Cyber Illinois RAMPS</h1>
+ <p class="tag">Cybersecurity education and workforce development for Illinois: one regional network that connects K-12 schools, CAE-designated colleges and universities, employers, and government.</p>
+ <div class="pills"><span class="pill">Year 1 report, October 2025</span><span class="pill">NIST award 70NANB24H316</span><span class="pill">October 1, 2024 to September 30, 2026</span></div>
+ <div class="herofig"><span class="big">15</span><span class="cap">CAE institutions at the inaugural RAMPS summit</span></div>
+ <div class="tiles"><div class="stat"><div class="v">70+</div><div class="l">students at the Cybersecurity Awareness Month event</div></div><div class="stat"><div class="v">20</div><div class="l">K-12 teachers engaged</div></div><div class="stat"><div class="v">8</div><div class="l">business, government, and local leaders at the October event</div></div><div class="stat"><div class="v">5</div><div class="l">new courses and faculty workshops</div></div><div class="stat"><div class="v">5</div><div class="l">industry certification alignments, up from 1</div></div></div>
+</section><section id="summary" class="" aria-labelledby="h-summary"><p class="eyebrow">Summary</p><h2 id="h-summary">A regional network for Illinois&#x27; cyber talent pipeline</h2><div class="grid2">
+ <div class="card"><p>Cyber-Illinois.org represents a transformative regional initiative designed to cultivate a robust cybersecurity ecosystem throughout Illinois. Led by local business leaders and the distinguished Center for Systems Security and Information Assurance (CSSIA) staff at Moraine Valley Community College, this project unites the Chicago area business community with Illinois&#x27; Centers of Academic Excellence in Cyber Defense (CAE-CD) designated institutions.</p><p>The initiative addresses a critical need: developing diverse cybersecurity talent pipelines that span from K-12 through higher education. By engaging regional school districts and establishing sustainable cybersecurity programs of study, the project creates articulation agreements connecting K-12 students with community colleges and universities. This comprehensive approach ensures that cybersecurity career pathways are promoted early and sustained throughout students&#x27; educational journeys.</p><p>The primary objectives focus on developing and enhancing cybersecurity education programs while creating clear career pathways responsive to Illinois&#x27; dynamic workforce needs. This community-driven network analyzes regional cybersecurity workforce demands, ensuring educational programs align with industry standards and integrate seamlessly across educational levels. By bridging academia, industry, and government, Cyber Illinois establishes a sustainable model for addressing the state&#x27;s cybersecurity workforce challenges.</p></div>
+ <div class="stack" style="align-content:start">
+  <div class="card accent"><p class="num">Project status</p><h3>On schedule</h3><p>The project is currently on schedule with all major foundational Year One milestones successfully accomplished. The strong engagement from academic partners, industry leaders, and government stakeholders suggests continued momentum heading into Year Two.</p></div>
+  <div class="card"><h3>Changes in Approach</h3><p>No significant changes in the overall project approach or scope have been made during Year One. The project proceeded according to the approved work plan, with all major activities completed on schedule.</p></div>
+  <div class="card"><h3>Project details</h3><dl class="kv"><dt>Project Title</dt><dd>Cyber Illinois: RAMPS Cybersecurity Education and Workforce Development</dd><dt>Federal Award Number</dt><dd>70NANB24H316</dd><dt>Recipient Organization</dt><dd>Moraine Valley Community College</dd><dt>Principal Investigator</dt><dd>Dr. John Sands</dd><dt>Project Period</dt><dd>October 1, 2024-September 30, 2026</dd><dt>Report Date</dt><dd>October 2025</dd></dl></div></div></div></section><section id="year1" class="" aria-labelledby="h-year1"><p class="eyebrow">Year 1</p><h2 id="h-year1">Four events that launched the network</h2><p class="sub">The Cyber Illinois RAMPS initiative successfully completed its foundational first year by establishing a robust, collaborative ecosystem addressing the regional cybersecurity workforce pipeline. The Center planned and implemented four strategic events that brought together academic institutions, industry leaders, government partners, and community stakeholders.</p><ol class="tl"><li class="card"><p class="when">March 21, 2025</p><h3>Inaugural RAMPS Committee Summit</h3><p>The project launched with a comprehensive summit that united Midwest NCAE-CD institutions alongside key industry leaders, as well as government partners. This pivotal event formally launched the IllinoisCyber.org resource hub and established a formal advisory team that set the strategic roadmap for the project. Participants engaged in professional development focused on emerging technologies and initiated critical alignment between education programs and industry-recognized credentials.</p></li><li class="card"><p class="when">Year 1</p><h3>Career Counselors and Academic Advisors Training</h3><p>The RAMPS team developed and delivered specialized training designed for key stakeholders who guide students into cybersecurity careers. The comprehensive toolkit and activities educated counselors and advisors about the cybersecurity workforce landscape and available academic programs throughout the region, enabling them to provide informed guidance to students exploring cybersecurity pathways.</p></li><li class="card"><p class="when">October 3, 2025</p><h3>Cybersecurity Awareness Month Event</h3><p>During National Cybersecurity Awareness Month, the team hosted a significant engagement event drawing over 70 students and 20 K-12 teachers from across the region. Participants engaged in an interactive &#x27;cybersecurity sticker heist&#x27; activity that demonstrated security concepts through hands-on learning. The event also attracted eight business leaders, government officials, and local leaders, and featured an AI workshop addressing emerging technologies&#x27; impact on cybersecurity. This multi-generational gathering successfully bridged K-12, higher education, and industry communities.</p></li><li class="card"><p class="when">Year 1</p><h3>Women in Technology Dinner</h3><p>This established college event expanded to incorporate RAMPS objectives by connecting women working in cybersecurity with industry speakers. The dinner fostered networking opportunities and mentorship connections while promoting diversity and inclusion in the cybersecurity workforce, directly supporting the initiative&#x27;s commitment to building a diverse talent pipeline.</p></li></ol></section><section id="community" class="" aria-labelledby="h-community"><p class="eyebrow">Community</p><h2 id="h-community">63 advisory participants from 5 sectors</h2><p class="sub">Objective 1b asks for representation from every major economic sector. Education and finance lead so far.</p><div class="grid2">
+ <div class="card"><h3>Advisory engagement by sector</h3><p>Participants per sector, Year 1. Hover over or tab to a bar.</p><div style="margin-top:18px"><ol class="bars one"><li data-tip="Education: 18" tabindex="0"><span class="bn">Education</span><span class="bt"><span class="bf" style="width:100.0%"></span></span><span class="bv">18</span></li><li data-tip="Finance: 15" tabindex="0"><span class="bn">Finance</span><span class="bt"><span class="bf" style="width:83.3%"></span></span><span class="bv">15</span></li><li data-tip="Healthcare: 12" tabindex="0"><span class="bn">Healthcare</span><span class="bt"><span class="bf" style="width:66.7%"></span></span><span class="bv">12</span></li><li data-tip="Manufacturing: 10" tabindex="0"><span class="bn">Manufacturing</span><span class="bt"><span class="bf" style="width:55.6%"></span></span><span class="bv">10</span></li><li data-tip="Transportation: 8" tabindex="0"><span class="bn">Transportation</span><span class="bt"><span class="bf" style="width:44.4%"></span></span><span class="bv">8</span></li></ol></div>
+ <details class="table"><summary>View as table</summary><table><thead><tr><th scope="col">Sector</th><th scope="col">Participants</th></tr></thead><tbody><tr><td>Education</td><td>18</td></tr><tr><td>Finance</td><td>15</td></tr><tr><td>Healthcare</td><td>12</td></tr><tr><td>Manufacturing</td><td>10</td></tr><tr><td>Transportation</td><td>8</td></tr></tbody></table></details></div>
+ <div class="card"><h3>Year 1 results against the October 2024 baseline</h3><p>The project started from zero on three of four measures.</p>
+ <ul class="kpis"><li><span class="kn">Student Engagement (Events)</span><span class="kb">0 <span aria-hidden="true">→</span><span class="sr"> to </span> <b>70</b></span><span class="chip up">+70</span></li><li><span class="kn">K-12 Teacher Engagement</span><span class="kb">0 <span aria-hidden="true">→</span><span class="sr"> to </span> <b>20</b></span><span class="chip up">+20</span></li><li><span class="kn">New Courses/Workshops</span><span class="kb">0 <span aria-hidden="true">→</span><span class="sr"> to </span> <b>5</b></span><span class="chip up">+5</span></li><li><span class="kn">Industry Cert Alignments</span><span class="kb">1 <span aria-hidden="true">→</span><span class="sr"> to </span> <b>5</b></span><span class="chip up">+4</span></li></ul><details class="table"><summary>View as table</summary><table><thead><tr><th scope="col">Measure</th><th scope="col">Oct 2024</th><th scope="col">Oct 2025</th></tr></thead><tbody><tr><td>Student Engagement (Events)</td><td>0</td><td>70</td></tr><tr><td>K-12 Teacher Engagement</td><td>0</td><td>20</td></tr><tr><td>New Courses/Workshops</td><td>0</td><td>5</td></tr><tr><td>Industry Cert Alignments</td><td>1</td><td>5</td></tr></tbody></table></details></div>
+</div></section><section id="training" class="" aria-labelledby="h-training"><p class="eyebrow">Training</p><h2 id="h-training">Professional development for faculty, advisors, and contractors</h2><p class="sub">Throughout Year One, the Cyber Illinois RAMPS project prioritized equipping faculty, contractors, and academic support staff with cutting-edge knowledge and skills. Three major training initiatives were either accomplished or planned, addressing critical workforce development needs.</p><div class="grid3"><div class="card"><span class="chip done">Delivered in Year 1</span><h3 style="margin-top:10px">AI Training for Faculty and Staff</h3><p>Implications of Artificial Intelligence for Educators: Empowering Educators to Leverage AI in Teaching and Learning</p><p>This comprehensive, hands-on workshop was delivered to faculty, staff, counselors, and academic advisors. The training specifically prepared educators to integrate AI into their teaching methodologies, curriculum development, and administrative tasks—a critical capability as artificial intelligence transforms both cybersecurity threats and defensive capabilities.</p><p style="margin-top:12px;font-weight:600;color:var(--ink)">Key Topics Covered</p><ul class="ticks"><li>AI applications in decision-making and data analysis.</li><li>Interactive classroom activities incorporating AI tools.</li><li>Ethical considerations including misinformation, deepfakes, and privacy concerns.</li><li>Designing adaptive assessments using AI capabilities.</li><li>Embedding AI literacy throughout curricula for future workforce success.</li></ul></div><div class="card"><span class="chip plan">Planned for Year 2</span><h3 style="margin-top:10px">Cybersecurity Maturity Model Certification (CMMC) Training</h3><p>Key deliverable scheduled for Year Two</p><p>The dedicated CMMC training event will leverage the project team&#x27;s national expertise in training faculty members and business leaders on CMMC requirements and NIST 800-171 alignment. This specialized workshop will be developed specifically for faculty and local Department of Defense (DoD) contractors and sub-contractors, addressing critical needs within the regional defense industrial base.</p><p style="margin-top:12px;font-weight:600;color:var(--ink)">Goals</p><ul class="ticks"><li>Prepare academic partners to integrate CMMC material into curricula.</li><li>Assist regional businesses in meeting essential compliance requirements.</li><li>Strengthen the security posture of defense contractors throughout Illinois.</li></ul></div><div class="card"><span class="chip plan">Planned for Year 2</span><h3 style="margin-top:10px">Training for Career Counselors and Academic Advisors</h3><p>Dedicated workshop scheduled for Year Two</p><p>While counselors and advisors participated in the AI training, a separate, specialized workshop entitled &#x27;Opportunities in Cybersecurity&#x27; will be developed and delivered. This targeted training will equip career counselors and academic advisors with the latest labor market data, detailed career pathway information, and comprehensive understanding of industry-recognized credentials.</p><p style="margin-top:12px;font-weight:600;color:var(--ink)">Goals</p><ul class="ticks"><li>Enable effective guidance of diverse K-12 and post-secondary students into cybersecurity careers.</li><li>Ensure advisors understand current workforce demands and available pathways.</li><li>Support the project&#x27;s commitment to diversity by helping advisors identify opportunities for underrepresented populations.</li></ul></div></div><h3 style="margin:30px 0 6px">Partnership with NCYTE</h3><p class="sub">The Illinois RAMPS project established a strategic partnership with the National Cybersecurity Training &amp; Education Center (NCYTE) that significantly amplifies project impact while ensuring long-term sustainability. This collaboration leverages NCYTE&#x27;s established infrastructure and national NSF funding (Grant #2054724) to deliver highly relevant online training supporting the RAMPS grant&#x27;s core goal of transforming learning to build a diverse and skilled workforce.</p><div><details class="goal"><summary><span>Industry Certification and Core Competency Training</span></summary><div class="gb card-in"><p>The partnership provides faculty with essential training in major industry-recognized credentials, ensuring academic curricula remain aligned with current workforce demands. Multi-day workshops focus on three of the most sought-after certifications:</p><ul class="ticks"><li><b>(ISC)² Certified Information Systems Security Professional (CISSP):</b> This foundational training enables faculty to teach students how to design, implement, and manage best-in-class cybersecurity programs. The comprehensive curriculum covers all eight CISSP domains, preparing students for this globally recognized certification.</li><li><b>ISACA Certified Information Systems Auditor (CISA) and Certified Information Security Manager (CISM):</b> These specialized workshops provide training in audit, control, security, and governance, specifically targeting professionals transitioning from technical roles to management positions. Faculty trained in these credentials can develop courses preparing students for senior cybersecurity roles. This focus on core, high-level credentials ensures that graduates from Illinois CAE-CD institutions enter the workforce immediately competitive for advanced positions, addressing the state&#x27;s need for experienced cybersecurity professionals.</li></ul></div></details><details class="goal"><summary><span>Practical and Offensive Security Skills</span></summary><div class="gb card-in"><p>To ensure faculty can teach practical, hands-on skills relevant to modern threats, the NCYTE collaboration included workshops focused on offensive security and emerging technologies:</p><ul class="ticks"><li><b>EC-Council Certified Ethical Hacker (CEH):</b> This immersive workshop places participants in the hacker mindset, covering topics like SQL injection, spear phishing, and buffer overflows through live demonstrations and hands-on lab exercises. Faculty completing this training can develop practical courses teaching students to think like attackers, a critical skill for modern cybersecurity defenders.</li><li><b>Automotive Security and Car Hacking Workshop:</b> This specialized training addressed the exponentially increasing attack surface of modern, autonomous vehicles. Available to faculty from various departments including Automotive Technology and Computer Science, the workshop equipped educators to incorporate content on V2X technologies and vehicle control systems into existing courses. This cross-disciplinary approach recognizes that cybersecurity increasingly intersects with traditional technical fields.</li></ul></div></details><details class="goal"><summary><span>Addressing the Impact of Artificial Intelligence</span></summary><div class="gb card-in"><p>Recognizing that Artificial Intelligence represents both a powerful tool and a critical threat vector, the partnership scheduled two distinct workshops dedicated to this emerging field, aligning perfectly with the RAMPS project&#x27;s emphasis on evolving threats.</p><ul class="ticks"><li><b>Implications of Artificial Intelligence for Educators:</b> This workshop, highlighted as a major Year One accomplishment, specifically targeted university, community college, and high school faculty, staff, counselors, and academic advisors. The training focused on practical integration of AI for personalized student learning, curriculum design, adaptive assessments, and teaching ethical AI use in the classroom. By preparing educators to leverage AI effectively, the project ensures that Illinois students graduate with essential AI literacy alongside cybersecurity expertise.</li><li><b>AI Threat Management Workshop:</b> Complementing the faculty-focused AI training, this workshop equipped cybersecurity professionals with advanced skills to combat AI-driven threats. Participants engaged in hands-on lab exercises learning to use data science and AI methodologies for proactive threat detection, vulnerability assessment, penetration testing, and intelligence gathering. Crucially, content extended beyond technical skills to cover AI ethics, governance, risk management, and compliance, ensuring attendees developed holistic expertise needed to build secure AI environments and conduct Privacy Impact Assessments.</li></ul></div></details><details class="goal"><summary><span>The Role of NCYTE in Project Sustainability</span></summary><div class="gb card-in"><p>The NCYTE partnership is vital to the Illinois RAMPS project&#x27;s long-term sustainability model. By leveraging NCYTE&#x27;s existing National Science Foundation grant funding and curriculum development expertise, the RAMPS project minimizes direct cost burdens while maximizing training quality and reach. This approach institutionalizes project impact by connecting the Illinois community directly to a nationally recognized pipeline for faculty development.</p><p>This strategic resource sharing allows the Cyber Illinois team to focus RAMPS grant funds on regional stakeholder engagement, workforce analysis, and implementing specific academic program changes based on collected data. Rather than developing training materials from scratch, the project accesses proven, high-quality content that has already undergone rigorous development and validation.</p></div></details></div></section><section id="goals" class="" aria-labelledby="h-goals"><p class="eyebrow">Goals</p><h2 id="h-goals">Five goals, 14 measurable objectives</h2><p class="sub">The Cyber Illinois RAMPS initiative operates according to five interconnected goals that comprehensively address cybersecurity workforce development needs. Each goal includes specific objectives and measurable metrics ensuring accountability and continuous improvement.</p><details class="goal" open><summary><span class="gn">Goal 1</span><span>Promote the Discovery of Cybersecurity Careers and Multiple Pathways</span></summary><div class="gb"><ul class="obj"><li><b>1a</b>Establish a local advisory team to collect and analyze cybersecurity-related workforce needs.<span class="m">Document membership, attendance, and contributions to RAMPS community data collection efforts.</span></li><li><b>1b</b>Identify representatives from major economic sectors including healthcare, manufacturing, energy, transportation, finance, retail, education, and government.<span class="m">Analyze RAMPS community representation across each industry sector.</span></li></ul></div></details><details class="goal"><summary><span class="gn">Goal 2</span><span>Transform Learning to Build and Sustain a Diverse and Skilled Workforce</span></summary><div class="gb"><ul class="obj"><li><b>2a</b>Host two events annually to review current academic cybersecurity curriculum, instructional materials, and programs of study.<span class="m">Document attendance and activities at each event.</span></li><li><b>2b</b>Develop instruments to collect and provide feedback to academic institutions regarding workforce needs and diversity expansion.<span class="m">Review data collection instruments for accuracy, relevance, and impact.</span></li><li><b>2c</b>Analyze community feedback for updating and expanding local academic programs.<span class="m">Generate a report summarizing the use of community feedback in updating and expanding cybersecurity academic programs.</span></li></ul></div></details><details class="goal"><summary><span class="gn">Goal 3</span><span>Modernize the Talent Management Process to Address Cybersecurity Skills Gaps</span></summary><div class="gb"><ul class="obj"><li><b>3a</b>Utilize cybersecurity workforce summary reports to publish talent gap analysis.<span class="m">Document summary report results.</span></li><li><b>3b</b>Analyze cybersecurity talent gap results to identify industry credentials, workforce competencies, and required knowledge and skills.<span class="m">Publish cybersecurity talent gap analysis results.</span></li><li><b>3c</b>Use cybersecurity talent gap analysis to make academic updates and program expansion recommendations.<span class="m">Document changes and impact of cybersecurity academic programs based on talent gap analysis results.</span></li></ul></div></details><details class="goal"><summary><span class="gn">Goal 4</span><span>Expand Use of the Workforce Framework for Cybersecurity (NICE Framework)</span></summary><div class="gb"><ul class="obj"><li><b>4a</b>Perform an applicability study comparing the local workforce to the Workforce Framework for Cybersecurity.<span class="m">Document alignment and potential gaps between local workforce applicability study and the NICE Framework.</span></li><li><b>4b</b>Leverage the NCAE-C cybersecurity workforce competencies database.<span class="m">Document proper utilization of the NCAE-C cybersecurity workforce competencies database.</span></li><li><b>4c</b>Partner with local academic institutions and employers to develop and promote cybersecurity credentials aligned with workforce needs.<span class="m">Document academic credentials and industry certifications targeted by stakeholders.</span></li></ul></div></details><details class="goal"><summary><span class="gn">Goal 5</span><span>Drive Research on Effective Practices for Cybersecurity Workforce Development</span></summary><div class="gb"><ul class="obj"><li><b>5a</b>Develop and deliver cybersecurity awareness campaigns to strengthen Illinois&#x27; cybersecurity posture.<span class="m">Document the number of participants completing awareness training.</span></li><li><b>5b</b>Partner with academia to develop and implement new credentials meeting local workforce needs.<span class="m">Document the number of new academic lessons, courses, certifications, and degrees.</span></li><li><b>5c</b>Partner with local stakeholders to promote industry certifications aligned with local workforce needs.<span class="m">Document the number of participants and employees earning industry certifications.</span></li></ul></div></details></section><section id="year2" class="" aria-labelledby="h-year2"><p class="eyebrow">Year 2</p><h2 id="h-year2">The plan for Year 2, as set out in this report</h2><p class="sub">Year Two will focus on execution, comprehensive data analysis, and deployment of specialized training initiatives. Building upon the strong foundation established in Year One, the project will deepen its impact across all five goals.</p><div class="grid2"><div class="card accent"><h3>Talent Gap Analysis Completion</h3><p>The team will finalize comprehensive workforce summary reports (Objective 3a) and publish detailed analysis of the cybersecurity talent gap throughout Illinois. This analysis will identify critical industry credentials, essential workforce competencies, and specific knowledge and skills in highest demand (Objective 3b). The findings will guide academic program development and ensure training investments target the most pressing workforce needs.</p></div><div class="card accent"><h3>Specialized Training Deployment</h3><p>Two major training initiatives planned in the original proposal will be developed and delivered:</p><ul class="ticks"><li><b>CMMC Training:</b> This specialized workshop will serve faculty and Department of Defense contractors throughout Illinois, addressing critical compliance needs within the defense industrial base.</li><li><b>&quot;Opportunities in Cybersecurity&quot; Workshop:</b> This dedicated training for career counselors and academic advisors will equip them to effectively guide diverse students into cybersecurity careers using current labor market data and comprehensive pathway information.</li></ul><p style="margin-top:10px;font-size:.88rem">Both initiatives fulfill Cost Share commitments while directly supporting project goals around workforce development and career pathway creation.</p></div><div class="card accent"><h3>Program Updates and Academic Revisions</h3><p>Community feedback gathered from the inaugural convening, combined with talent gap analysis results, will generate a formal report detailing specific recommendations for academic program revisions and expansions across participating CAE institutions (Objectives 2c, 3c). This evidence-based approach ensures that curriculum changes address documented workforce needs while maintaining academic rigor.</p></div><div class="card accent"><h3>Sustainability and Community Building</h3><p>Efforts will continue building the Community of Practice by connecting participants with national organizations and resources, including the NICE Community and the CLARK Repository. By linking Illinois stakeholders to these national networks, the project ensures that the community remains informed about best practices and innovations in cybersecurity education long after grant funding concludes.</p></div></div><div class="card" style="margin-top:14px"><h3>Conclusion</h3><p>The Cyber Illinois RAMPS initiative&#x27;s first year established a robust foundation for transforming cybersecurity workforce development throughout Illinois. By successfully launching the IllinoisCyber.org resource hub, convening diverse stakeholders, and delivering high-quality professional development, the project demonstrated its capacity to unite academia, industry, and government around shared workforce development goals.</p><p>The strategic partnership with NCYTE multiplies project impact by providing access to nationally recognized training resources, while the formal advisory team ensures that educational programs remain responsive to evolving workforce needs. As the initiative enters Year Two, the focus shifts to deepening impact through specialized training, comprehensive data analysis, and evidence-based academic program enhancements.</p><p>The success of Year One activities—from the 70+ students engaged at the Cybersecurity Awareness Month event to the 15 CAE institutions participating in the inaugural convening—demonstrates strong community support for the initiative. This momentum, combined with the rigorous evaluation framework guiding continuous improvement, positions Cyber Illinois to achieve its ambitious goals of building diverse, sustainable cybersecurity career pathways that serve Illinois&#x27; workforce needs for years to come.</p></div></section><section id="team" class="" aria-labelledby="h-team"><p class="eyebrow">Team</p><h2 id="h-team">Project leadership</h2><p class="sub">The Cyber Illinois RAMPS initiative draws upon deep expertise in cybersecurity education, workforce development, and industry partnerships. Each team member contributes specialized knowledge essential to achieving the project&#x27;s ambitious goals.</p><ul class="team"><li class="card"><strong>Dr. John Sands</strong><span class="role">Principal Investigator</span><p>Dr. Sands brings over 35 years of national cybersecurity education and career pathway experience to the project. As leader of the NCAE Educational Pathways National Center and former director of the Center for System Security and Information Assurance (CSSIA), he has extensive experience identifying and addressing cybersecurity workforce needs in collaboration with local communities. In his PI role, Dr. Sands collaborates with federal partners to determine baseline cybersecurity education and training requirements for strengthening critical infrastructure security across power, water, seaport, and other government-identified sectors.</p></li><li class="card"><strong>Jiri Jirik</strong><span class="role">Co-Principal Investigator (Project Manager)</span><p>Jiri serves as project manager, leveraging his vast experience in developing and delivering training focused on industry credentials including CISA, CISM, and CISSP. He provides both in-person and hybrid training opportunities by adapting resources created for the Education Pathway National Center (EPNC), enabling Illinois workforce members to pursue industry cybersecurity certifications with accessible, high-quality instruction.</p></li><li class="card"><strong>Stanley Kostka</strong><span class="role">Co-Principal Investigator (RAMPS Community Director)</span><p>Stan brings valuable experience from managing the Midwest NCAE Hub, which encompassed over 110 institutions. As an ISACA CISA certification holder, he coordinates community events and manages communications across the expanding RAMPS network. His expertise in building collaborative academic communities ensures effective engagement and sustained participation among diverse stakeholders.</p></li><li class="card"><strong>Dr. Kristine Christensen</strong><span class="role">Cybersecurity Career Pathways</span><p>Dr. Christensen, Professor, Computer Information Systems and Director of Faculty Development. Kristine will lead the development of the Cybersecurity Career Awareness Toolkit working closely with Industry Partners, Government Agencies, and the CAE Community.</p></li><li class="card"><strong>Michael Gonzalez</strong><span class="role">Graphic Artist/Publications/Social Media Coordinator</span><p>Michael works with the RAMPS community to produce high-quality artifacts for promotion and project documentation. His involvement in multiple NSF and NSA grants, including the CSSIA and EPNC projects, ensures professional communication materials that effectively showcase project impact and engage diverse audiences.</p></li></ul></section>
+<footer><p>Cyber Illinois RAMPS, Moraine Valley Community College. Federal award 70NANB24H316.</p><p>Part of the Education Pathway National Center (EPNC) family of impact dashboards.</p></footer>
+</main>
+</div>
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+<script>
+(function(){
+const tip=document.getElementById('tip');
+function showTip(x,y,t){tip.replaceChildren();const b=document.createElement('b');b.textContent=t;tip.appendChild(b);
+ tip.style.left=x+'px';tip.style.top=y+'px';tip.classList.add('show');}
+function hideTip(){tip.classList.remove('show');}
+document.querySelectorAll('[data-tip]').forEach(t=>{
+ const on=()=>{const r=t.getBoundingClientRect();showTip(r.left+r.width/2+window.scrollX,r.top+window.scrollY-6,t.dataset.tip);};
+ t.addEventListener('pointerenter',on);t.addEventListener('focus',on);t.addEventListener('pointerleave',hideTip);t.addEventListener('blur',hideTip);});
+const links=[...document.querySelectorAll('nav.side a')];
+const io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+en.target.id));}}),{rootMargin:'-30% 0px -60% 0px'});
+document.querySelectorAll('main section[id]').forEach(s=>io.observe(s));
+addEventListener('beforeprint',()=>document.querySelectorAll('details').forEach(d=>d.open=true));
+})();
+</script>
 </body>
 </html>
-
